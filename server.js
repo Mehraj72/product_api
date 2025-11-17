@@ -1,54 +1,77 @@
-// server.js
-require('dotenv').config();
-const express = require('express');
-const mongoose = require('mongoose');
-const cors = require('cors');
-const morgan = require('morgan');
-const employeeRoutes = require('./routes/employees');
+const express = require("express");
+const cors = require("cors");
+const morgan = require("morgan");
+const connectDB = require("./config/db");
+const productRoutes = require("./routes/productRoutes");
 
 const app = express();
-const PORT = process.env.PORT || 9000; // Changed from 9000 → 9001
 
-// Middleware
-app.use(cors({
-  origin: 'http://localhost:3000',
-  optionsSuccessStatus: 200
-}));
-app.use(morgan('dev'));
+// Connect to MongoDB
+connectDB();
+
+// Middlewares
 app.use(express.json());
+const allowedOrigins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+app.use(cors({
+  origin: function(origin, callback) {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.indexOf(origin) === -1) {
+      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+      return callback(new Error(msg), false);
+    }
+    return callback(null, true);
+  },
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true
+}));
+app.use(morgan("dev"));
 
-// Database connection
-// Database connection
-const MONGO_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/employee_management';
-
-mongoose.connect(MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
-.then(() => console.log('MongoDB Connected'))
-.catch(err => {
-  console.error('MongoDB connection error:', err);
-  process.exit(1); // Stop server if MongoDB connection fails
+// Custom Logger
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
 });
 
-// Routes
-app.use('/api/employees', employeeRoutes);
+// API Documentation Route
+app.get("/", (req, res) => {
+  res.redirect("/manual");
+});
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ 
-    message: 'Something went wrong!',
-    error: process.env.NODE_ENV === 'development' ? err.message : {}
+app.get("/manual", (req, res) => {
+  res.send(`
+    <h2>Product API Manual</h2>
+    <ul>
+      <li>GET /products - Get all products</li>
+      <li>GET /products/:id - Get single product</li>
+      <li>POST /products - Create new product</li>
+      <li>PUT /products/:id - Update product</li>
+      <li>DELETE /products/:id - Delete product</li>
+    </ul>
+    <p>Try the <a href="/products">/products</a> endpoint to see all products.</p>
+  `);
+});
+
+// API Routes
+app.use("/products", productRoutes);
+
+// 404 Handler
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Route not found',
+    path: req.originalUrl
   });
 });
 
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({ message: 'Route not found' });
+// Global Error Handler
+app.use((err, req, res, next) => {
+  console.error("Error Handler:", err.message);
+  res.status(500).json({ error: "Something went wrong!" });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+// Start Server
+app.listen(5000, () => {
+  console.log("Server running on port 5000");
 });
